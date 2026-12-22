@@ -3047,7 +3047,7 @@ MSG;
 				$this->execSubProcess('check-components') and
 
 				// install the system
-				$this->execSubProcess('update-installer') and
+				($this->installMode || $this->execSubProcess('update-installer')) and
 				$this->execSubProcess('update-database') and
 				$this->execSubProcess('install-components') and
 
@@ -3193,13 +3193,22 @@ MSG;
 		 * @throws Exception
 		 */
 		public function getRemoteFile($url) {
+			if (!str_starts_with($url, 'https://')) {
+				throw new Exception('Загрузка разрешена только по HTTPS.');
+			}
 			$curl = curl_init();
 			curl_setopt($curl, CURLOPT_URL, $url);
+			curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
+			curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
+			curl_setopt($curl, CURLOPT_FOLLOWLOCATION, false);
 			curl_setopt($curl, CURLOPT_HEADER, false);
 			curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
 
 			$remoteFileContent = curl_exec($curl);
 			$headers = curl_getinfo($curl);
+			if ($remoteFileContent === false || $remoteFileContent === '' || $headers['http_code'] !== 200) {
+				throw new Exception('Ошибка загрузки файла. Подробнее: https://errors.umi-cms.ru/15000/');
+			}
 
 			if (isset($headers['content_type']) && stripos($headers['content_type'], 'text/xml') !== false) {
 				$this->checkXmlErrors($remoteFileContent);
@@ -3216,19 +3225,26 @@ MSG;
 		 * @throws Exception
 		 */
 		public function saveRemoteFile($url, $filePath) {
+			if (!str_starts_with($url, 'https://')) {
+				throw new Exception('Загрузка разрешена только по HTTPS.');
+			}
 			$curl = curl_init();
 			curl_setopt($curl, CURLOPT_URL, $url);
+			curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
+			curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
+			curl_setopt($curl, CURLOPT_FOLLOWLOCATION, false);
 			curl_setopt($curl, CURLOPT_HEADER, false);
 			curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
 			$resource = fopen($filePath, 'w+');
 			curl_setopt($curl, CURLOPT_FILE, $resource);
-			curl_exec($curl);
+			$result = curl_exec($curl);
 			fclose($resource);
 
 			$size = (int) filesize($filePath);
 
-			if ($size === 0) {
-				throw new Exception('Не удалось загрузить файл: ' . $url);
+			if ($result === false || $size === 0 || curl_getinfo($curl, CURLINFO_HTTP_CODE) !== 200) {
+				unlink($filePath);
+				throw new Exception('Ошибка загрузки файла. Подробнее: https://errors.umi-cms.ru/15000/');
 			}
 
 			if ($size < self::MAX_XML_RESPONSE_SIZE_IN_BYTES) {
@@ -3251,7 +3267,7 @@ MSG;
 			$params['key'] = $this->key;
 			$params['revision'] = $this->current_revision;
 			$params['target_branch'] = $this->targetRevision;
-			return base64_decode('aHR0cDovL3VwZGF0ZXMudW1pLWNtcy5ydS91cGRhdGVzZXJ2ZXIv') . '?' .
+			return base64_decode('aHR0cHM6Ly91cGRhdGVzLnVtaS1jbXMucnUvdXBkYXRlc2VydmVyLw==') . '?' .
 				http_build_query($params, '', '&');
 		}
 
